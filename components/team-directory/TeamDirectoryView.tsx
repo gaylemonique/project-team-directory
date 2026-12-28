@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useAuth } from "@/components/auth/AuthProvider";
+import { SignInPrompt } from "@/components/auth/SignInPrompt";
 import { EmptyState } from "@/components/team-directory/EmptyState";
 import { DirectoryLoadingSkeleton } from "@/components/team-directory/DirectoryLoadingSkeleton";
 import { ProjectCategoryFilter } from "@/components/team-directory/ProjectCategoryFilter";
@@ -49,6 +51,7 @@ export function TeamDirectoryView({
   mode = "full",
 }: TeamDirectoryViewProps) {
   const router = useRouter();
+  const { canEdit, status: authStatus } = useAuth();
   const isFormMode = mode === "form";
   const [categories, setCategories] = useState<ProjectCategory[]>([]);
   const [members, setMembers] = useState<TeamMember[]>([]);
@@ -159,7 +162,7 @@ export function TeamDirectoryView({
             (member) => member.id === initialMemberId,
           );
           if (!memberToEdit) {
-            throw new Error("This team member profile could not be found.");
+            throw new Error("This team member could not be found.");
           }
           setEditingMemberId(memberToEdit.id);
           setFormData(memberToFormData(memberToEdit));
@@ -380,7 +383,7 @@ export function TeamDirectoryView({
           return;
         }
 
-        showSuccess(`${payload.name}'s profile was updated.`);
+        showSuccess(`${payload.name}'s member was updated.`);
         resetForm();
       } else {
         const { data, error } = await supabase
@@ -408,9 +411,7 @@ export function TeamDirectoryView({
     } catch (error) {
       await deleteTeamMemberPhotoQuietly(uploadedPhotoUrl);
       const message =
-        error instanceof Error
-          ? error.message
-          : "Unable to save team member profile.";
+        error instanceof Error ? error.message : "Unable to save team member.";
       setActionError(message);
     } finally {
       // Stay disabled while navigating away so the form cannot submit twice.
@@ -455,14 +456,13 @@ export function TeamDirectoryView({
       const { error } = await supabase
         .from("team_members")
         .delete()
-        .eq("id", pendingDeleteMember.id);
+        .eq("id", pendingDeleteMember.id)
+        .select("id")
+        .single();
 
       if (error) {
         throw new Error(
-          getSupabaseErrorMessage(
-            error,
-            "Unable to delete team member profile.",
-          ),
+          getSupabaseErrorMessage(error, "Unable to delete team member."),
         );
       }
 
@@ -472,7 +472,7 @@ export function TeamDirectoryView({
         current.filter((member) => member.id !== pendingDeleteMember.id),
       );
 
-      showSuccess(`${pendingDeleteMember.name}'s profile was deleted.`);
+      showSuccess(`${pendingDeleteMember.name}'s member was deleted.`);
 
       if (editingMemberId === pendingDeleteMember.id) {
         resetForm();
@@ -483,7 +483,7 @@ export function TeamDirectoryView({
       const message =
         error instanceof Error
           ? error.message
-          : "Unable to delete team member profile.";
+          : "Unable to delete team member.";
       setActionError(message);
     } finally {
       setDeletingMemberId(null);
@@ -506,9 +506,7 @@ export function TeamDirectoryView({
               {lockedCategory ? "← Back to project" : "← All members"}
             </Link>
             <h1 className="font-display text-3xl font-normal tracking-tight text-foreground sm:text-4xl">
-              {editingMemberId
-                ? "Edit member profile"
-                : "Create member profile"}
+              {editingMemberId ? "Edit member" : "Create member"}
             </h1>
             {lockedCategory ? (
               <p className="mt-2 text-sm text-muted">
@@ -570,9 +568,11 @@ export function TeamDirectoryView({
         ) : null}
 
         {isFormMode ? (
-          isLoading ? (
+          isLoading || authStatus === "loading" ? (
             <DirectoryLoadingSkeleton />
-          ) : loadError ? null : (
+          ) : loadError ? null : !canEdit ? (
+            <SignInPrompt />
+          ) : (
             <TeamMemberForm
               categories={categories}
               formData={formData}
@@ -614,8 +614,8 @@ export function TeamDirectoryView({
                   }
                   description={
                     members.length === 0
-                      ? "Create the first profile to start building the project directory."
-                      : "Try another project or add a profile for this project area."
+                      ? "Create the first member to start building the project directory."
+                      : "Try another project or add a member for this project area."
                   }
                 />
               ) : (
@@ -625,6 +625,7 @@ export function TeamDirectoryView({
                       <TeamMemberCard
                         member={member}
                         index={index}
+                        canEdit={canEdit}
                         onEdit={handleEdit}
                         onDelete={handleDeleteRequest}
                         onView={setViewingMember}
@@ -637,23 +638,27 @@ export function TeamDirectoryView({
             </div>
 
             <div className="order-1 lg:sticky lg:top-6 lg:order-2">
-              <TeamMemberForm
-                categories={categories}
-                formData={formData}
-                errors={formErrors}
-                newCategoryName={newCategoryName}
-                photoPreviewUrl={photoPreviewUrl}
-                photoFileName={selectedPhotoFile?.name ?? null}
-                photoError={photoError}
-                isSaving={isSaving}
-                isEditing={Boolean(editingMemberId)}
-                onChange={handleFieldChange}
-                onNewCategoryNameChange={handleNewCategoryNameChange}
-                onPhotoSelect={handlePhotoSelect}
-                onPhotoRemove={handlePhotoRemove}
-                onSubmit={() => void handleSubmit()}
-                onCancel={resetForm}
-              />
+              {canEdit ? (
+                <TeamMemberForm
+                  categories={categories}
+                  formData={formData}
+                  errors={formErrors}
+                  newCategoryName={newCategoryName}
+                  photoPreviewUrl={photoPreviewUrl}
+                  photoFileName={selectedPhotoFile?.name ?? null}
+                  photoError={photoError}
+                  isSaving={isSaving}
+                  isEditing={Boolean(editingMemberId)}
+                  onChange={handleFieldChange}
+                  onNewCategoryNameChange={handleNewCategoryNameChange}
+                  onPhotoSelect={handlePhotoSelect}
+                  onPhotoRemove={handlePhotoRemove}
+                  onSubmit={() => void handleSubmit()}
+                  onCancel={resetForm}
+                />
+              ) : (
+                <SignInPrompt />
+              )}
             </div>
           </div>
         )}
@@ -662,10 +667,7 @@ export function TeamDirectoryView({
       {viewingMember ? (
         <TeamMemberDetailModal
           member={viewingMember}
-          isDeleting={deletingMemberId === viewingMember.id}
           onClose={() => setViewingMember(null)}
-          onEdit={() => handleEdit(viewingMember)}
-          onDelete={() => handleDeleteRequest(viewingMember)}
         />
       ) : null}
 
@@ -675,10 +677,10 @@ export function TeamDirectoryView({
             id="delete-dialog-title"
             className="font-display text-lg text-foreground"
           >
-            Delete profile
+            Delete member
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">
-            Are you sure you want to delete this team member profile?
+            Are you sure you want to delete this team member?
           </p>
           <p className="mt-3 rounded-md bg-surface-muted px-3 py-2 text-sm text-foreground">
             {pendingDeleteMember.name}
@@ -708,7 +710,7 @@ export function TeamDirectoryView({
                   Deleting...
                 </>
               ) : (
-                "Delete profile"
+                "Delete member"
               )}
             </button>
           </div>

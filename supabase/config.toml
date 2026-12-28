@@ -3,6 +3,10 @@
 
 project_id = "tgenbkuikazblpzkogvm"
 
+[auth]
+enable_signup = false
+enable_anonymous_sign_ins = false
+
 [storage.buckets.team-member-photos]
 public = true
 file_size_limit = "5MiB"

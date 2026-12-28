@@ -17,14 +17,14 @@ Verify storage is configured:
 npm run verify:supabase
 ```
 
-You should see `OK: Uploaded test photo to team-member-photos bucket`.
+Run this after steps 2 and 3. It checks that sign-ups are off and that signed-out visitors cannot write. To also test editing and photo uploads, set `VERIFY_EMAIL` and `VERIFY_PASSWORD` in `.env.local` to an editor account.
 
 The migrations create:
 
 - `project_categories` — seeded with seven project categories
 - `team_members` — stores team member profiles
-- `team-member-photos` storage bucket — public read, anon upload for profile images
-- Row Level Security policies for anonymous read/write (no auth required for this internal demo)
+- `team-member-photos` storage bucket — public read, signed-in upload for profile images
+- Row Level Security policies: anyone can read, only signed-in accounts can create, edit, or delete
 
 ## 2. Configure environment variables
 
@@ -39,7 +39,14 @@ NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
 ```
 
-## 3. Run locally
+## 3. Set up editor accounts
+
+Any signed-in account can edit the whole directory, so accounts must be created by you.
+
+1. In the Supabase Dashboard, open the **Authentication** settings and turn off new user sign-ups and anonymous sign-ins. **Editing is not protected until sign-ups are off.**
+2. Under **Authentication → Users**, add a user with an email and password for each editor, and mark the email as confirmed.
+
+## 4. Run locally
 
 ```bash
 npm install

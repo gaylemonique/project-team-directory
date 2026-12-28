@@ -6,12 +6,13 @@ import { CategoryFormDialog } from "@/components/landing/CategoryFormDialog";
 import { ProjectCategoryCard } from "@/components/landing/ProjectCategoryCard";
 import { ProjectCategoryDetailModal } from "@/components/landing/ProjectCategoryDetailModal";
 import { Dialog, DialogError } from "@/components/ui/Dialog";
-import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import { HeaderControls } from "@/components/auth/HeaderControls";
+import { useAuth } from "@/components/auth/AuthProvider";
 import {
   categoryToFormData,
   EMPTY_CATEGORY_FORM,
   formDataToCategoryPayload,
-  sortProjectCategoriesByCreatedAt,
+  sortProjectCategoriesByUpdatedAt,
   validateProjectCategoryForm,
   type ProjectCategoryFormData,
   type ProjectCategoryFormErrors,
@@ -39,6 +40,7 @@ function LandingSkeleton() {
 }
 
 export function ProjectsLandingView() {
+  const { canEdit } = useAuth();
   const [categories, setCategories] = useState<ProjectCategory[]>([]);
   const [memberCounts, setMemberCounts] = useState<Record<string, number>>({});
   const [totalMembers, setTotalMembers] = useState(0);
@@ -99,7 +101,7 @@ export function ProjectsLandingView() {
           supabase
             .from("project_categories")
             .select("*")
-            .order("created_at", { ascending: false }),
+            .order("updated_at", { ascending: false }),
           supabase.from("team_members").select("project_category_id"),
         ]);
 
@@ -157,7 +159,7 @@ export function ProjectsLandingView() {
   }, []);
 
   const sortedCategories = useMemo(
-    () => sortProjectCategoriesByCreatedAt(categories, sortOrder),
+    () => sortProjectCategoriesByUpdatedAt(categories, sortOrder),
     [categories, sortOrder],
   );
 
@@ -242,7 +244,7 @@ export function ProjectsLandingView() {
         }
 
         setCategories((current) =>
-          sortProjectCategoriesByCreatedAt(
+          sortProjectCategoriesByUpdatedAt(
             current.map((category) =>
               category.id === editingCategory.id
                 ? (data as ProjectCategory)
@@ -266,7 +268,7 @@ export function ProjectsLandingView() {
         }
 
         setCategories((current) =>
-          sortProjectCategoriesByCreatedAt(
+          sortProjectCategoriesByUpdatedAt(
             [...current, data as ProjectCategory],
             sortOrder,
           ),
@@ -303,7 +305,9 @@ export function ProjectsLandingView() {
       const { error } = await supabase
         .from("project_categories")
         .delete()
-        .eq("id", pendingDeleteCategory.id);
+        .eq("id", pendingDeleteCategory.id)
+        .select("id")
+        .single();
 
       if (error) {
         throw new Error(
@@ -338,13 +342,13 @@ export function ProjectsLandingView() {
                 Choose a project
               </h1>
               <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted sm:text-base">
-                Start with the project area you belong to, then browse profiles
+                Start with the project area you belong to, then browse members
                 or add your own to the directory.
               </p>
             </div>
 
             <div className="flex flex-col items-start gap-3 sm:items-end">
-              <ThemeToggle />
+              <HeaderControls />
               <dl className="flex shrink-0 gap-3">
                 <div className="rounded-lg border border-border bg-surface-muted px-4 py-3 text-center">
                   <dt className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
@@ -357,7 +361,7 @@ export function ProjectsLandingView() {
                 {totalMembers > 0 ? (
                   <div className="rounded-lg border border-border bg-surface-muted px-4 py-3 text-center">
                     <dt className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
-                      Profiles
+                      Members
                     </dt>
                     <dd className="mt-1 font-display text-2xl text-foreground">
                       {totalMembers}
@@ -398,17 +402,19 @@ export function ProjectsLandingView() {
               No projects yet
             </p>
             <p className="mx-auto mt-2 max-w-md text-sm text-muted">
-              Add a project to organize team profiles, or browse all members
+              Add a project to organize team members, or browse all members
               across projects.
             </p>
             <div className="mt-5 flex flex-col items-center justify-center gap-3 sm:flex-row">
-              <button
-                type="button"
-                onClick={handleAddCategoryOpen}
-                className="interactive inline-flex min-h-10 items-center justify-center rounded-md bg-accent px-4 py-2 text-sm font-medium text-on-solid hover:bg-accent-hover"
-              >
-                Add a project
-              </button>
+              {canEdit ? (
+                <button
+                  type="button"
+                  onClick={handleAddCategoryOpen}
+                  className="interactive inline-flex min-h-10 items-center justify-center rounded-md bg-accent px-4 py-2 text-sm font-medium text-on-solid hover:bg-accent-hover"
+                >
+                  Add a project
+                </button>
+              ) : null}
               <Link
                 href="/team-directory"
                 className="interactive inline-flex min-h-10 items-center justify-center rounded-md border border-border px-4 py-2 text-sm font-medium text-foreground hover:bg-surface-muted"
@@ -445,19 +451,21 @@ export function ProjectsLandingView() {
                     }
                     className="interactive rounded-md border border-border bg-surface px-3 py-1.5 text-sm text-foreground outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
                   >
-                    <option value="latest">Latest first</option>
-                    <option value="oldest">Oldest first</option>
+                    <option value="latest">Latest edited or added</option>
+                    <option value="oldest">Oldest edited or added</option>
                   </select>
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={handleAddCategoryOpen}
-                  className="interactive inline-flex min-h-10 items-center justify-center rounded-md bg-accent px-4 py-2 text-sm font-medium text-on-solid hover:bg-accent-hover"
-                >
-                  Add a project
-                </button>
+                {canEdit ? (
+                  <button
+                    type="button"
+                    onClick={handleAddCategoryOpen}
+                    className="interactive inline-flex min-h-10 items-center justify-center rounded-md bg-accent px-4 py-2 text-sm font-medium text-on-solid hover:bg-accent-hover"
+                  >
+                    Add a project
+                  </button>
+                ) : null}
                 <Link
                   href="/team-directory"
                   className="interactive text-sm font-medium text-accent underline-offset-2 hover:underline"
@@ -476,6 +484,7 @@ export function ProjectsLandingView() {
                     index={index}
                     isDeleting={deletingCategoryId === category.id}
                     isEditing={editingCategoryId === category.id}
+                    canEdit={canEdit}
                     onEditRequest={handleEditCategoryRequest}
                     onDeleteRequest={handleDeleteRequest}
                     onViewRequest={setViewingCategory}
@@ -491,11 +500,7 @@ export function ProjectsLandingView() {
         <ProjectCategoryDetailModal
           category={viewingCategory}
           memberCount={memberCounts[viewingCategory.id] ?? 0}
-          isDeleting={deletingCategoryId === viewingCategory.id}
-          isEditing={editingCategoryId === viewingCategory.id}
           onClose={() => setViewingCategory(null)}
-          onEdit={() => handleEditCategoryRequest(viewingCategory)}
-          onDelete={() => handleDeleteRequest(viewingCategory)}
         />
       ) : null}
 
@@ -533,8 +538,8 @@ export function ProjectsLandingView() {
               <>
                 {" "}
                 {(memberCounts[pendingDeleteCategory.id] ?? 0) === 1
-                  ? "1 profile"
-                  : `${memberCounts[pendingDeleteCategory.id]} profiles`}{" "}
+                  ? "1 member"
+                  : `${memberCounts[pendingDeleteCategory.id]} members`}{" "}
                 in this project will become unassigned.
               </>
             ) : null}

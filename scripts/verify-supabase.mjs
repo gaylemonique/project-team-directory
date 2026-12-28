@@ -51,6 +51,61 @@ async function main() {
 
   console.log(`OK: team_members table accessible (${members.data?.length ?? 0} sample rows)`);
 
+  const settings = await fetch(`${url}/auth/v1/settings`, {
+    headers: { apikey: anonKey },
+  }).then((response) => response.json());
+
+  if (settings.disable_signup !== true) {
+    console.error(
+      "FAIL: Public sign-ups are enabled, so anyone could create an account and edit. Turn off new user sign-ups in the Supabase Auth settings.",
+    );
+    process.exit(1);
+  }
+
+  console.log("OK: Public sign-ups are disabled");
+
+  const anonymous = await supabase
+    .from("team_members")
+    .insert({ name: "Verify anonymous write", role: "Verification" })
+    .select("id")
+    .maybeSingle();
+
+  if (!anonymous.error) {
+    if (anonymous.data) {
+      await supabase.from("team_members").delete().eq("id", anonymous.data.id);
+    }
+    console.error(
+      "FAIL: A signed-out visitor can add members. Apply every file in supabase/migrations/.",
+    );
+    process.exit(1);
+  }
+
+  if (anonymous.error.code !== "42501") {
+    console.error(`FAIL: Signed-out write check — ${anonymous.error.message}`);
+    process.exit(1);
+  }
+
+  console.log("OK: Signed-out visitors cannot add members");
+
+  const email = process.env.VERIFY_EMAIL;
+  const password = process.env.VERIFY_PASSWORD;
+
+  if (!email || !password) {
+    console.log(
+      "SKIPPED: Editing and photo checks. Set VERIFY_EMAIL and VERIFY_PASSWORD in .env.local to run them.",
+    );
+    return;
+  }
+
+  const signedIn = await supabase.auth.signInWithPassword({ email, password });
+
+  if (signedIn.error) {
+    console.error(`FAIL: Sign in — ${signedIn.error.message}`);
+    process.exit(1);
+  }
+
+  console.log("OK: Signed in");
+
   const testName = `Verify User ${Date.now()}`;
   const categoryId = categories.data?.[0]?.id;
 
@@ -119,7 +174,7 @@ async function main() {
 
   if (uploaded.error) {
     console.error(
-      `FAIL: Storage upload — ${uploaded.error.message}. Run supabase/migrations/20260629100000_team_member_photos_storage.sql in your project.`,
+      `FAIL: Storage upload — ${uploaded.error.message}. Run supabase/migrations/20260629100000_team_member_photos_storage.sql and later migrations in your project.`,
     );
     process.exit(1);
   }

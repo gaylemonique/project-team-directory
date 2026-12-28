@@ -1,4 +1,5 @@
 import { getSupabaseClient } from "@/lib/supabase/client";
+import { getSupabaseErrorMessage } from "@/lib/supabase/errors";
 
 export const TEAM_MEMBER_PHOTOS_BUCKET = "team-member-photos";
 
@@ -115,7 +116,7 @@ export async function uploadTeamMemberPhoto(
       );
     }
 
-    throw new Error(error.message);
+    throw new Error(getSupabaseErrorMessage(error, "Unable to upload photo."));
   }
 
   const { data } = supabase.storage

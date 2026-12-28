@@ -9,7 +9,8 @@ import { TeamMemberCard } from "@/components/team-directory/TeamMemberCard";
 import { TeamMemberDetailModal } from "@/components/team-directory/TeamMemberDetailModal";
 import { CategoryFormDialog } from "@/components/landing/CategoryFormDialog";
 import { Dialog, DialogError } from "@/components/ui/Dialog";
-import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import { HeaderControls } from "@/components/auth/HeaderControls";
+import { useAuth } from "@/components/auth/AuthProvider";
 import {
   categoryToFormData,
   EMPTY_CATEGORY_FORM,
@@ -33,6 +34,7 @@ type ProjectMembersViewProps = {
 
 export function ProjectMembersView({ categoryId }: ProjectMembersViewProps) {
   const router = useRouter();
+  const { canEdit } = useAuth();
   const [category, setCategory] = useState<ProjectCategory | null>(null);
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -241,14 +243,13 @@ export function ProjectMembersView({ categoryId }: ProjectMembersViewProps) {
       const { error } = await supabase
         .from("team_members")
         .delete()
-        .eq("id", pendingDeleteMember.id);
+        .eq("id", pendingDeleteMember.id)
+        .select("id")
+        .single();
 
       if (error) {
         throw new Error(
-          getSupabaseErrorMessage(
-            error,
-            "Unable to delete team member profile.",
-          ),
+          getSupabaseErrorMessage(error, "Unable to delete team member."),
         );
       }
 
@@ -257,13 +258,13 @@ export function ProjectMembersView({ categoryId }: ProjectMembersViewProps) {
       setMembers((current) =>
         current.filter((member) => member.id !== pendingDeleteMember.id),
       );
-      setActionSuccess(`${pendingDeleteMember.name}'s profile was deleted.`);
+      setActionSuccess(`${pendingDeleteMember.name}'s member was deleted.`);
       setPendingDeleteMember(null);
     } catch (error) {
       setActionError(
         error instanceof Error
           ? error.message
-          : "Unable to delete team member profile.",
+          : "Unable to delete team member.",
       );
     } finally {
       setDeletingMemberId(null);
@@ -312,8 +313,8 @@ export function ProjectMembersView({ categoryId }: ProjectMembersViewProps) {
             </div>
 
             <div className="flex flex-col items-start gap-3 sm:items-end">
-              <ThemeToggle />
-              {!isLoading && category ? (
+              <HeaderControls />
+              {canEdit && !isLoading && category ? (
                 <button
                   type="button"
                   onClick={handleEditCategoryOpen}
@@ -353,7 +354,7 @@ export function ProjectMembersView({ categoryId }: ProjectMembersViewProps) {
         {!isLoading && !loadError && category && members.length === 0 ? (
           <EmptyState
             title="No members in this project yet."
-            description="Be the first to add a profile for this project area."
+            description="Be the first to add a member for this project area."
           />
         ) : null}
 
@@ -364,6 +365,7 @@ export function ProjectMembersView({ categoryId }: ProjectMembersViewProps) {
                 <TeamMemberCard
                   member={member}
                   index={index}
+                  canEdit={canEdit}
                   onEdit={handleEdit}
                   onDelete={handleDeleteRequest}
                   onView={setViewingMember}
@@ -374,7 +376,7 @@ export function ProjectMembersView({ categoryId }: ProjectMembersViewProps) {
           </ul>
         ) : null}
 
-        {!isLoading && !loadError && category ? (
+        {canEdit && !isLoading && !loadError && category ? (
           <div className="mt-8 flex justify-center border-t border-border pt-8">
             <Link
               href={`/team-directory/new?category=${categoryId}`}
@@ -389,10 +391,7 @@ export function ProjectMembersView({ categoryId }: ProjectMembersViewProps) {
       {viewingMember ? (
         <TeamMemberDetailModal
           member={viewingMember}
-          isDeleting={deletingMemberId === viewingMember.id}
           onClose={() => setViewingMember(null)}
-          onEdit={() => handleEdit(viewingMember)}
-          onDelete={() => handleDeleteRequest(viewingMember)}
         />
       ) : null}
 
@@ -415,14 +414,14 @@ export function ProjectMembersView({ categoryId }: ProjectMembersViewProps) {
             id="delete-dialog-title"
             className="font-display text-xl text-foreground"
           >
-            Delete profile
+            Delete member
           </h2>
           <p className="mt-2 text-sm text-muted">
             Are you sure you want to delete{" "}
             <span className="font-medium text-foreground">
               {pendingDeleteMember.name}
             </span>
-            &apos;s profile?
+            ?
           </p>
           <DialogError message={actionError} />
           <div className="mt-5 flex flex-wrap justify-end gap-2">
@@ -440,7 +439,7 @@ export function ProjectMembersView({ categoryId }: ProjectMembersViewProps) {
               disabled={Boolean(deletingMemberId)}
               className="interactive inline-flex items-center justify-center gap-2 rounded-md bg-danger px-4 py-2 text-sm font-medium text-on-solid hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {deletingMemberId ? "Deleting..." : "Delete profile"}
+              {deletingMemberId ? "Deleting..." : "Delete member"}
             </button>
           </div>
         </Dialog>
