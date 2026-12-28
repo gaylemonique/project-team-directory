@@ -29,6 +29,8 @@ npm run verify:supabase
 - `/` — browse all projects and open a project directory
 - `/team-directory` — create, browse, filter, edit, and delete team member profiles
 
+Anyone can browse. Adding, editing, and deleting requires signing in with an account you create in Supabase; see [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md#3-set-up-editor-accounts).
+
 ## Requirements
 
 See [PRD_Project_Team_Directory.md](PRD_Project_Team_Directory.md) for the full product specification.

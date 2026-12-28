@@ -7,6 +7,7 @@ import { getInitials } from "@/lib/team-directory/validation";
 type TeamMemberCardProps = {
   member: TeamMember;
   index: number;
+  canEdit: boolean;
   onEdit: (member: TeamMember) => void;
   onDelete: (member: TeamMember) => void;
   onView: (member: TeamMember) => void;
@@ -33,7 +34,7 @@ function MemberAvatar({ member }: { member: TeamMember }) {
       // eslint-disable-next-line @next/next/no-img-element
       <img
         src={member.photo_url!}
-        alt={`${member.name} profile photo`}
+        alt={`${member.name} member photo`}
         className="h-14 w-14 shrink-0 rounded-md border border-border object-cover transition-transform duration-300 group-hover:scale-[1.02]"
         onError={() => setImageError(true)}
       />
@@ -53,6 +54,7 @@ function MemberAvatar({ member }: { member: TeamMember }) {
 export function TeamMemberCard({
   member,
   index,
+  canEdit,
   onEdit,
   onDelete,
   onView,
@@ -75,7 +77,7 @@ export function TeamMemberCard({
         className="interactive flex flex-1 flex-col p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/30"
       >
         <div className="flex gap-3">
-          <MemberAvatar member={member} />
+          <MemberAvatar key={member.photo_url} member={member} />
           <div className="min-w-0 flex-1">
             <h3 className="truncate font-display text-lg leading-tight text-foreground group-hover:text-accent">
               {member.name}
@@ -89,7 +91,10 @@ export function TeamMemberCard({
 
         <dl className="mt-4 grid flex-1 gap-3">
           {member.project_assignment ? (
-            <DetailRow label="Project assignment" value={member.project_assignment} />
+            <DetailRow
+              label="Project assignment"
+              value={member.project_assignment}
+            />
           ) : null}
           {member.favorite_stack ? (
             <DetailRow label="Favorite stack" value={member.favorite_stack} />
@@ -110,35 +115,41 @@ export function TeamMemberCard({
         </p>
       </button>
 
-      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-4 pb-4 pt-0">
-        {member.profile_url ? (
-          <a
-            href={member.profile_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={(event) => event.stopPropagation()}
-            className="interactive rounded-md border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:border-border-strong hover:bg-surface-muted"
-          >
-            View GitHub profile
-          </a>
-        ) : null}
-        <button
-          type="button"
-          onClick={() => onEdit(member)}
-          disabled={isDeleting}
-          className="interactive rounded-md border border-border px-3 py-1.5 text-sm text-foreground hover:border-border-strong hover:bg-surface-muted disabled:opacity-50"
-        >
-          Edit
-        </button>
-        <button
-          type="button"
-          onClick={() => onDelete(member)}
-          disabled={isDeleting}
-          className="interactive rounded-md border border-danger/30 bg-danger-soft px-3 py-1.5 text-sm text-danger hover:border-danger/50 disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          {isDeleting ? "Deleting..." : "Delete"}
-        </button>
-      </div>
+      {canEdit || member.profile_url ? (
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-4 py-3">
+          {member.profile_url ? (
+            <a
+              href={member.profile_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(event) => event.stopPropagation()}
+              className="interactive rounded-md border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:border-border-strong hover:bg-surface-muted"
+            >
+              View GitHub profile
+            </a>
+          ) : null}
+          {canEdit ? (
+            <>
+              <button
+                type="button"
+                onClick={() => onEdit(member)}
+                disabled={isDeleting}
+                className="interactive rounded-md border border-border px-3 py-1.5 text-sm text-foreground hover:border-border-strong hover:bg-surface-muted disabled:opacity-50"
+              >
+                Edit
+              </button>
+              <button
+                type="button"
+                onClick={() => onDelete(member)}
+                disabled={isDeleting}
+                className="interactive rounded-md border border-danger/30 bg-danger-soft px-3 py-1.5 text-sm text-danger hover:border-danger/50 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isDeleting ? "Deleting..." : "Delete"}
+              </button>
+            </>
+          ) : null}
+        </div>
+      ) : null}
     </article>
   );
 }

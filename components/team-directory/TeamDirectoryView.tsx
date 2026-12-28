@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useAuth } from "@/components/auth/AuthProvider";
+import { SignInPrompt } from "@/components/auth/SignInPrompt";
 import { EmptyState } from "@/components/team-directory/EmptyState";
 import { DirectoryLoadingSkeleton } from "@/components/team-directory/DirectoryLoadingSkeleton";
 import { ProjectCategoryFilter } from "@/components/team-directory/ProjectCategoryFilter";
@@ -10,17 +12,14 @@ import { TeamDirectoryHeader } from "@/components/team-directory/TeamDirectoryHe
 import { TeamMemberCard } from "@/components/team-directory/TeamMemberCard";
 import { TeamMemberDetailModal } from "@/components/team-directory/TeamMemberDetailModal";
 import { TeamMemberForm } from "@/components/team-directory/TeamMemberForm";
+import { Dialog, DialogError } from "@/components/ui/Dialog";
 import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { getSupabaseErrorMessage } from "@/lib/supabase/errors";
 import {
-  deleteTeamMemberPhoto,
-  isManagedTeamMemberPhoto,
+  deleteTeamMemberPhotoQuietly,
   uploadTeamMemberPhoto,
   validatePhotoFile,
 } from "@/lib/supabase/storage";
-import {
-  sortProjectCategoriesByCreatedAt,
-} from "@/lib/team-directory/category-validation";
 import {
   formDataToPayload,
   memberToFormData,
@@ -38,7 +37,7 @@ import {
 } from "@/types/team-directory";
 
 const MEMBER_SELECT =
-  "*, project_categories(id, name, description, team_lead, created_at)";
+  "*, project_categories(id, name, description, team_lead, website_url, created_at)";
 
 type TeamDirectoryViewProps = {
   initialCategoryId?: string | null;
@@ -52,6 +51,7 @@ export function TeamDirectoryView({
   mode = "full",
 }: TeamDirectoryViewProps) {
   const router = useRouter();
+  const { canEdit, status: authStatus } = useAuth();
   const isFormMode = mode === "form";
   const [categories, setCategories] = useState<ProjectCategory[]>([]);
   const [members, setMembers] = useState<TeamMember[]>([]);
@@ -161,12 +161,13 @@ export function TeamDirectoryView({
           const memberToEdit = loadedMembers.find(
             (member) => member.id === initialMemberId,
           );
-          if (memberToEdit) {
-            setEditingMemberId(memberToEdit.id);
-            setFormData(memberToFormData(memberToEdit));
-            setExistingPhotoUrl(memberToEdit.photo_url);
-            setPhotoPreviewUrl(memberToEdit.photo_url);
+          if (!memberToEdit) {
+            throw new Error("This team member could not be found.");
           }
+          setEditingMemberId(memberToEdit.id);
+          setFormData(memberToFormData(memberToEdit));
+          setExistingPhotoUrl(memberToEdit.photo_url);
+          setPhotoPreviewUrl(memberToEdit.photo_url);
         }
 
         setLoadError(null);
@@ -198,6 +199,15 @@ export function TeamDirectoryView({
     setRefreshKey((current) => current + 1);
   };
 
+  const lockedCategory = useMemo(
+    () =>
+      isFormMode && initialCategoryId
+        ? (categories.find((category) => category.id === initialCategoryId) ??
+          null)
+        : null,
+    [categories, initialCategoryId, isFormMode],
+  );
+
   const filteredMembers = useMemo(() => {
     if (filter === FILTER_ALL) return members;
     return members.filter((member) => member.project_category_id === filter);
@@ -211,8 +221,8 @@ export function TeamDirectoryView({
   const resetForm = () => {
     revokePhotoObjectUrl();
     setFormData(
-      initialCategoryId && isFormMode
-        ? { ...EMPTY_FORM, project_category_id: initialCategoryId }
+      lockedCategory
+        ? { ...EMPTY_FORM, project_category_id: lockedCategory.id }
         : EMPTY_FORM,
     );
     setFormErrors({});
@@ -225,8 +235,8 @@ export function TeamDirectoryView({
   };
 
   const handleFormCancel = () => {
-    if (isFormMode && initialCategoryId) {
-      router.push(`/projects/${initialCategoryId}`);
+    if (lockedCategory) {
+      router.push(`/projects/${lockedCategory.id}`);
       return;
     }
 
@@ -244,7 +254,9 @@ export function TeamDirectoryView({
     setFormErrors((current) => ({
       ...current,
       [field]: undefined,
-      ...(field === "project_category_id" ? { new_category_name: undefined } : {}),
+      ...(field === "project_category_id"
+        ? { new_category_name: undefined }
+        : {}),
     }));
     setActionError(null);
   };
@@ -260,10 +272,7 @@ export function TeamDirectoryView({
 
     const error = validatePhotoFile(file);
     setPhotoError(error);
-    if (error) {
-      setSelectedPhotoFile(null);
-      return;
-    }
+    if (error) return;
 
     revokePhotoObjectUrl();
     const objectUrl = URL.createObjectURL(file);
@@ -294,6 +303,9 @@ export function TeamDirectoryView({
     setIsSaving(true);
     setActionError(null);
 
+    let uploadedPhotoUrl: string | null = null;
+    let isLeavingPage = false;
+
     try {
       const supabase = getSupabaseClient();
       let photoUrl = formData.photo_url.trim() || null;
@@ -310,28 +322,30 @@ export function TeamDirectoryView({
 
         if (categoryError) {
           throw new Error(
-            getSupabaseErrorMessage(
-              categoryError,
-              "Unable to create project.",
-            ),
+            getSupabaseErrorMessage(categoryError, "Unable to create project."),
           );
         }
 
         categoryId = createdCategory.id;
         setCategories((current) =>
-          sortProjectCategoriesByCreatedAt(
-            [...current, createdCategory as ProjectCategory],
-            "latest",
+          [...current, createdCategory as ProjectCategory].sort((a, b) =>
+            a.name.localeCompare(b.name),
           ),
         );
+        // Select the new project so a retry after a later failure reuses it.
+        setFormData((current) => ({
+          ...current,
+          project_category_id: createdCategory.id,
+        }));
         setNewCategoryName("");
       }
 
       if (selectedPhotoFile) {
-        photoUrl = await uploadTeamMemberPhoto(
+        uploadedPhotoUrl = await uploadTeamMemberPhoto(
           selectedPhotoFile,
           editingMemberId ?? undefined,
         );
+        photoUrl = uploadedPhotoUrl;
       }
 
       const payload = {
@@ -349,17 +363,12 @@ export function TeamDirectoryView({
           .single();
 
         if (error) {
-          throw new Error(
-            getSupabaseErrorMessage(error, "Request failed."),
-          );
+          throw new Error(getSupabaseErrorMessage(error, "Request failed."));
         }
 
-        if (
-          previousPhotoUrl &&
-          isManagedTeamMemberPhoto(previousPhotoUrl) &&
-          previousPhotoUrl !== photoUrl
-        ) {
-          await deleteTeamMemberPhoto(previousPhotoUrl);
+        uploadedPhotoUrl = null;
+        if (previousPhotoUrl !== photoUrl) {
+          await deleteTeamMemberPhotoQuietly(previousPhotoUrl);
         }
 
         setMembers((current) =>
@@ -368,12 +377,13 @@ export function TeamDirectoryView({
           ),
         );
 
-        if (isFormMode && initialCategoryId) {
-          router.push(`/projects/${initialCategoryId}`);
+        if (lockedCategory) {
+          isLeavingPage = true;
+          router.push(`/projects/${lockedCategory.id}`);
           return;
         }
 
-        showSuccess(`${payload.name}'s profile was updated.`);
+        showSuccess(`${payload.name}'s member was updated.`);
         resetForm();
       } else {
         const { data, error } = await supabase
@@ -383,15 +393,15 @@ export function TeamDirectoryView({
           .single();
 
         if (error) {
-          throw new Error(
-            getSupabaseErrorMessage(error, "Request failed."),
-          );
+          throw new Error(getSupabaseErrorMessage(error, "Request failed."));
         }
 
+        uploadedPhotoUrl = null;
         setMembers((current) => [data as TeamMember, ...current]);
 
-        if (isFormMode && initialCategoryId) {
-          router.push(`/projects/${initialCategoryId}`);
+        if (lockedCategory) {
+          isLeavingPage = true;
+          router.push(`/projects/${lockedCategory.id}`);
           return;
         }
 
@@ -399,13 +409,13 @@ export function TeamDirectoryView({
         resetForm();
       }
     } catch (error) {
+      await deleteTeamMemberPhotoQuietly(uploadedPhotoUrl);
       const message =
-        error instanceof Error
-          ? error.message
-          : "Unable to save team member profile.";
+        error instanceof Error ? error.message : "Unable to save team member.";
       setActionError(message);
     } finally {
-      setIsSaving(false);
+      // Stay disabled while navigating away so the form cannot submit twice.
+      if (!isLeavingPage) setIsSaving(false);
     }
   };
 
@@ -430,7 +440,9 @@ export function TeamDirectoryView({
   };
 
   const handleDeleteCancel = () => {
+    if (deletingMemberId) return;
     setPendingDeleteMember(null);
+    setActionError(null);
   };
 
   const handleDeleteConfirm = async () => {
@@ -444,26 +456,23 @@ export function TeamDirectoryView({
       const { error } = await supabase
         .from("team_members")
         .delete()
-        .eq("id", pendingDeleteMember.id);
+        .eq("id", pendingDeleteMember.id)
+        .select("id")
+        .single();
 
       if (error) {
         throw new Error(
-          getSupabaseErrorMessage(error, "Unable to delete team member profile."),
+          getSupabaseErrorMessage(error, "Unable to delete team member."),
         );
       }
 
-      if (
-        pendingDeleteMember.photo_url &&
-        isManagedTeamMemberPhoto(pendingDeleteMember.photo_url)
-      ) {
-        await deleteTeamMemberPhoto(pendingDeleteMember.photo_url);
-      }
+      await deleteTeamMemberPhotoQuietly(pendingDeleteMember.photo_url);
 
       setMembers((current) =>
         current.filter((member) => member.id !== pendingDeleteMember.id),
       );
 
-      showSuccess(`${pendingDeleteMember.name}'s profile was deleted.`);
+      showSuccess(`${pendingDeleteMember.name}'s member was deleted.`);
 
       if (editingMemberId === pendingDeleteMember.id) {
         resetForm();
@@ -474,36 +483,30 @@ export function TeamDirectoryView({
       const message =
         error instanceof Error
           ? error.message
-          : "Unable to delete team member profile.";
+          : "Unable to delete team member.";
       setActionError(message);
     } finally {
       setDeletingMemberId(null);
     }
   };
 
-  const lockedCategory = useMemo(
-    () =>
-      initialCategoryId
-        ? categories.find((category) => category.id === initialCategoryId) ?? null
-        : null,
-    [categories, initialCategoryId],
-  );
-
   return (
     <div className="min-h-dvh bg-background">
       {isFormMode ? (
         <header className="animate-fade-in border-b border-border bg-surface">
           <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
-            {initialCategoryId ? (
-              <Link
-                href={`/projects/${initialCategoryId}`}
-                className="interactive mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-foreground"
-              >
-                ← Back to project
-              </Link>
-            ) : null}
+            <Link
+              href={
+                lockedCategory
+                  ? `/projects/${lockedCategory.id}`
+                  : "/team-directory"
+              }
+              className="interactive mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-foreground"
+            >
+              {lockedCategory ? "← Back to project" : "← All members"}
+            </Link>
             <h1 className="font-display text-3xl font-normal tracking-tight text-foreground sm:text-4xl">
-              {editingMemberId ? "Edit member profile" : "Create member profile"}
+              {editingMemberId ? "Edit member" : "Create member"}
             </h1>
             {lockedCategory ? (
               <p className="mt-2 text-sm text-muted">
@@ -555,7 +558,7 @@ export function TeamDirectoryView({
           </div>
         ) : null}
 
-        {actionError ? (
+        {actionError && !pendingDeleteMember ? (
           <div
             role="alert"
             className="animate-fade-in-up mb-6 rounded-lg border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger"
@@ -565,8 +568,10 @@ export function TeamDirectoryView({
         ) : null}
 
         {isFormMode ? (
-          isLoading ? (
+          isLoading || authStatus === "loading" ? (
             <DirectoryLoadingSkeleton />
+          ) : loadError ? null : !canEdit ? (
+            <SignInPrompt />
           ) : (
             <TeamMemberForm
               categories={categories}
@@ -578,7 +583,6 @@ export function TeamDirectoryView({
               photoError={photoError}
               isSaving={isSaving}
               isEditing={Boolean(editingMemberId)}
-              lockCategory={Boolean(initialCategoryId)}
               lockedCategoryName={lockedCategory?.name}
               onChange={handleFieldChange}
               onNewCategoryNameChange={handleNewCategoryNameChange}
@@ -589,140 +593,128 @@ export function TeamDirectoryView({
             />
           )
         ) : (
-        <div className="grid gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:items-start">
-          <div className="order-2 lg:order-1">
-            <div className="mb-5">
-              <ProjectCategoryFilter
-                categories={categories}
-                value={filter}
-                onChange={setFilter}
-              />
+          <div className="grid gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:items-start">
+            <div className="order-2 lg:order-1">
+              <div className="mb-5">
+                <ProjectCategoryFilter
+                  categories={categories}
+                  value={filter}
+                  onChange={setFilter}
+                />
+              </div>
+
+              {isLoading ? (
+                <DirectoryLoadingSkeleton />
+              ) : loadError ? null : filteredMembers.length === 0 ? (
+                <EmptyState
+                  title={
+                    members.length === 0
+                      ? "No team members added yet."
+                      : "No members in this project."
+                  }
+                  description={
+                    members.length === 0
+                      ? "Create the first member to start building the project directory."
+                      : "Try another project or add a member for this project area."
+                  }
+                />
+              ) : (
+                <ul key={filter} className="grid gap-4 sm:grid-cols-2">
+                  {filteredMembers.map((member, index) => (
+                    <li key={member.id}>
+                      <TeamMemberCard
+                        member={member}
+                        index={index}
+                        canEdit={canEdit}
+                        onEdit={handleEdit}
+                        onDelete={handleDeleteRequest}
+                        onView={setViewingMember}
+                        isDeleting={deletingMemberId === member.id}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
 
-            {isLoading ? (
-              <DirectoryLoadingSkeleton />
-            ) : filteredMembers.length === 0 ? (
-              <EmptyState
-                title={
-                  members.length === 0
-                    ? "No team members added yet."
-                    : "No members in this project."
-                }
-                description={
-                  members.length === 0
-                    ? "Create the first profile to start building the project directory."
-                    : "Try another project or add a profile for this project area."
-                }
-              />
-            ) : (
-              <ul
-                key={filter}
-                className="grid gap-4 sm:grid-cols-2"
-              >
-                {filteredMembers.map((member, index) => (
-                  <li key={member.id}>
-                    <TeamMemberCard
-                      member={member}
-                      index={index}
-                      onEdit={handleEdit}
-                      onDelete={handleDeleteRequest}
-                      onView={setViewingMember}
-                      isDeleting={deletingMemberId === member.id}
-                    />
-                  </li>
-                ))}
-              </ul>
-            )}
+            <div className="order-1 lg:sticky lg:top-6 lg:order-2">
+              {canEdit ? (
+                <TeamMemberForm
+                  categories={categories}
+                  formData={formData}
+                  errors={formErrors}
+                  newCategoryName={newCategoryName}
+                  photoPreviewUrl={photoPreviewUrl}
+                  photoFileName={selectedPhotoFile?.name ?? null}
+                  photoError={photoError}
+                  isSaving={isSaving}
+                  isEditing={Boolean(editingMemberId)}
+                  onChange={handleFieldChange}
+                  onNewCategoryNameChange={handleNewCategoryNameChange}
+                  onPhotoSelect={handlePhotoSelect}
+                  onPhotoRemove={handlePhotoRemove}
+                  onSubmit={() => void handleSubmit()}
+                  onCancel={resetForm}
+                />
+              ) : (
+                <SignInPrompt />
+              )}
+            </div>
           </div>
-
-          <div className="order-1 lg:sticky lg:top-6 lg:order-2">
-            <TeamMemberForm
-              categories={categories}
-              formData={formData}
-              errors={formErrors}
-              newCategoryName={newCategoryName}
-              photoPreviewUrl={photoPreviewUrl}
-              photoFileName={selectedPhotoFile?.name ?? null}
-              photoError={photoError}
-              isSaving={isSaving}
-              isEditing={Boolean(editingMemberId)}
-              onChange={handleFieldChange}
-              onNewCategoryNameChange={handleNewCategoryNameChange}
-              onPhotoSelect={handlePhotoSelect}
-              onPhotoRemove={handlePhotoRemove}
-              onSubmit={() => void handleSubmit()}
-              onCancel={resetForm}
-            />
-          </div>
-        </div>
         )}
       </main>
 
       {viewingMember ? (
         <TeamMemberDetailModal
           member={viewingMember}
-          isDeleting={deletingMemberId === viewingMember.id}
           onClose={() => setViewingMember(null)}
-          onEdit={() => handleEdit(viewingMember)}
-          onDelete={() => handleDeleteRequest(viewingMember)}
         />
       ) : null}
 
       {pendingDeleteMember ? (
-        <div
-          className="overlay-backdrop fixed inset-0 z-50 flex items-end justify-center bg-foreground/40 p-4 sm:items-center"
-          role="presentation"
-          onClick={handleDeleteCancel}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-dialog-title"
-            className="animate-scale-in w-full max-w-md rounded-lg border border-border bg-surface p-5 shadow-none"
-            onClick={(event) => event.stopPropagation()}
+        <Dialog labelledBy="delete-dialog-title" onClose={handleDeleteCancel}>
+          <h2
+            id="delete-dialog-title"
+            className="font-display text-lg text-foreground"
           >
-            <h2
-              id="delete-dialog-title"
-              className="font-display text-lg text-foreground"
+            Delete member
+          </h2>
+          <p className="mt-2 text-sm leading-relaxed text-muted">
+            Are you sure you want to delete this team member?
+          </p>
+          <p className="mt-3 rounded-md bg-surface-muted px-3 py-2 text-sm text-foreground">
+            {pendingDeleteMember.name}
+          </p>
+          <DialogError message={actionError} />
+          <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={handleDeleteCancel}
+              disabled={Boolean(deletingMemberId)}
+              className="interactive rounded-md border border-border px-4 py-2 text-sm hover:bg-surface-muted disabled:opacity-50"
             >
-              Delete profile
-            </h2>
-            <p className="mt-2 text-sm leading-relaxed text-muted">
-              Are you sure you want to delete this team member profile?
-            </p>
-            <p className="mt-3 rounded-md bg-surface-muted px-3 py-2 text-sm text-foreground">
-              {pendingDeleteMember.name}
-            </p>
-            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <button
-                type="button"
-                onClick={handleDeleteCancel}
-                disabled={Boolean(deletingMemberId)}
-                className="interactive rounded-md border border-border px-4 py-2 text-sm hover:bg-surface-muted disabled:opacity-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleDeleteConfirm()}
-                disabled={Boolean(deletingMemberId)}
-                className="interactive inline-flex items-center justify-center gap-2 rounded-md bg-danger px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {deletingMemberId ? (
-                  <>
-                    <span
-                      aria-hidden="true"
-                      className="inline-block h-4 w-4 animate-spin-slow rounded-full border-2 border-white/30 border-t-white"
-                    />
-                    Deleting...
-                  </>
-                ) : (
-                  "Delete profile"
-                )}
-              </button>
-            </div>
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleDeleteConfirm()}
+              disabled={Boolean(deletingMemberId)}
+              className="interactive inline-flex items-center justify-center gap-2 rounded-md bg-danger px-4 py-2 text-sm font-medium text-on-solid hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {deletingMemberId ? (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="inline-block h-4 w-4 animate-spin-slow rounded-full border-2 border-current/30 border-t-current"
+                  />
+                  Deleting...
+                </>
+              ) : (
+                "Delete member"
+              )}
+            </button>
           </div>
-        </div>
+        </Dialog>
       ) : null}
     </div>
   );

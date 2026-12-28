@@ -8,7 +8,9 @@ import { EmptyState } from "@/components/team-directory/EmptyState";
 import { TeamMemberCard } from "@/components/team-directory/TeamMemberCard";
 import { TeamMemberDetailModal } from "@/components/team-directory/TeamMemberDetailModal";
 import { CategoryFormDialog } from "@/components/landing/CategoryFormDialog";
-import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import { Dialog, DialogError } from "@/components/ui/Dialog";
+import { HeaderControls } from "@/components/auth/HeaderControls";
+import { useAuth } from "@/components/auth/AuthProvider";
 import {
   categoryToFormData,
   EMPTY_CATEGORY_FORM,
@@ -20,14 +22,11 @@ import {
 } from "@/lib/team-directory/category-validation";
 import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { getSupabaseErrorMessage } from "@/lib/supabase/errors";
-import {
-  deleteTeamMemberPhoto,
-  isManagedTeamMemberPhoto,
-} from "@/lib/supabase/storage";
+import { deleteTeamMemberPhotoQuietly } from "@/lib/supabase/storage";
 import type { ProjectCategory, TeamMember } from "@/types/team-directory";
 
 const MEMBER_SELECT =
-  "*, project_categories(id, name, description, team_lead, created_at)";
+  "*, project_categories(id, name, description, team_lead, website_url, created_at)";
 
 type ProjectMembersViewProps = {
   categoryId: string;
@@ -35,6 +34,7 @@ type ProjectMembersViewProps = {
 
 export function ProjectMembersView({ categoryId }: ProjectMembersViewProps) {
   const router = useRouter();
+  const { canEdit } = useAuth();
   const [category, setCategory] = useState<ProjectCategory | null>(null);
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -93,7 +93,8 @@ export function ProjectMembersView({ categoryId }: ProjectMembersViewProps) {
 
         if (cancelled) return;
 
-        if (categoryResult.error) {
+        // 22P02: the id in the URL is not a valid UUID, so no project matches.
+        if (categoryResult.error && categoryResult.error.code !== "22P02") {
           throw new Error(
             getSupabaseErrorMessage(
               categoryResult.error,
@@ -150,9 +151,7 @@ export function ProjectMembersView({ categoryId }: ProjectMembersViewProps) {
 
   const handleEdit = (member: TeamMember) => {
     setViewingMember(null);
-    router.push(
-      `/team-directory/new?category=${categoryId}&edit=${member.id}`,
-    );
+    router.push(`/team-directory/new?category=${categoryId}&edit=${member.id}`);
   };
 
   const handleDeleteRequest = (member: TeamMember) => {
@@ -162,7 +161,9 @@ export function ProjectMembersView({ categoryId }: ProjectMembersViewProps) {
   };
 
   const handleDeleteCancel = () => {
+    if (deletingMemberId) return;
     setPendingDeleteMember(null);
+    setActionError(null);
   };
 
   const handleEditCategoryOpen = () => {
@@ -176,6 +177,7 @@ export function ProjectMembersView({ categoryId }: ProjectMembersViewProps) {
   const handleEditCategoryCancel = () => {
     if (isSavingCategory) return;
     setIsCategoryDialogOpen(false);
+    setActionError(null);
     setCategoryFormData(EMPTY_CATEGORY_FORM);
     setCategoryFormErrors({});
   };
@@ -223,9 +225,7 @@ export function ProjectMembersView({ categoryId }: ProjectMembersViewProps) {
       setCategoryFormErrors({});
     } catch (error) {
       setActionError(
-        error instanceof Error
-          ? error.message
-          : "Unable to update project.",
+        error instanceof Error ? error.message : "Unable to update project.",
       );
     } finally {
       setIsSavingCategory(false);
@@ -243,31 +243,28 @@ export function ProjectMembersView({ categoryId }: ProjectMembersViewProps) {
       const { error } = await supabase
         .from("team_members")
         .delete()
-        .eq("id", pendingDeleteMember.id);
+        .eq("id", pendingDeleteMember.id)
+        .select("id")
+        .single();
 
       if (error) {
         throw new Error(
-          getSupabaseErrorMessage(error, "Unable to delete team member profile."),
+          getSupabaseErrorMessage(error, "Unable to delete team member."),
         );
       }
 
-      if (
-        pendingDeleteMember.photo_url &&
-        isManagedTeamMemberPhoto(pendingDeleteMember.photo_url)
-      ) {
-        await deleteTeamMemberPhoto(pendingDeleteMember.photo_url);
-      }
+      await deleteTeamMemberPhotoQuietly(pendingDeleteMember.photo_url);
 
       setMembers((current) =>
         current.filter((member) => member.id !== pendingDeleteMember.id),
       );
-      setActionSuccess(`${pendingDeleteMember.name}'s profile was deleted.`);
+      setActionSuccess(`${pendingDeleteMember.name}'s member was deleted.`);
       setPendingDeleteMember(null);
     } catch (error) {
       setActionError(
         error instanceof Error
           ? error.message
-          : "Unable to delete team member profile.",
+          : "Unable to delete team member.",
       );
     } finally {
       setDeletingMemberId(null);
@@ -316,8 +313,8 @@ export function ProjectMembersView({ categoryId }: ProjectMembersViewProps) {
             </div>
 
             <div className="flex flex-col items-start gap-3 sm:items-end">
-              <ThemeToggle />
-              {!isLoading && category ? (
+              <HeaderControls />
+              {canEdit && !isLoading && category ? (
                 <button
                   type="button"
                   onClick={handleEditCategoryOpen}
@@ -352,21 +349,12 @@ export function ProjectMembersView({ categoryId }: ProjectMembersViewProps) {
           </div>
         ) : null}
 
-        {actionError ? (
-          <div
-            role="alert"
-            className="animate-fade-in-up mb-6 rounded-lg border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger"
-          >
-            {actionError}
-          </div>
-        ) : null}
-
         {isLoading ? <DirectoryLoadingSkeleton /> : null}
 
         {!isLoading && !loadError && category && members.length === 0 ? (
           <EmptyState
             title="No members in this project yet."
-            description="Be the first to add a profile for this project area."
+            description="Be the first to add a member for this project area."
           />
         ) : null}
 
@@ -377,6 +365,7 @@ export function ProjectMembersView({ categoryId }: ProjectMembersViewProps) {
                 <TeamMemberCard
                   member={member}
                   index={index}
+                  canEdit={canEdit}
                   onEdit={handleEdit}
                   onDelete={handleDeleteRequest}
                   onView={setViewingMember}
@@ -387,11 +376,11 @@ export function ProjectMembersView({ categoryId }: ProjectMembersViewProps) {
           </ul>
         ) : null}
 
-        {!isLoading && !loadError && category ? (
+        {canEdit && !isLoading && !loadError && category ? (
           <div className="mt-8 flex justify-center border-t border-border pt-8">
             <Link
               href={`/team-directory/new?category=${categoryId}`}
-              className="interactive inline-flex min-h-11 items-center justify-center rounded-md bg-accent px-5 py-2.5 text-sm font-medium text-white hover:bg-accent-hover"
+              className="interactive inline-flex min-h-11 items-center justify-center rounded-md bg-accent px-5 py-2.5 text-sm font-medium text-on-solid hover:bg-accent-hover"
             >
               Add member
             </Link>
@@ -402,10 +391,7 @@ export function ProjectMembersView({ categoryId }: ProjectMembersViewProps) {
       {viewingMember ? (
         <TeamMemberDetailModal
           member={viewingMember}
-          isDeleting={deletingMemberId === viewingMember.id}
           onClose={() => setViewingMember(null)}
-          onEdit={() => handleEdit(viewingMember)}
-          onDelete={() => handleDeleteRequest(viewingMember)}
         />
       ) : null}
 
@@ -414,6 +400,7 @@ export function ProjectMembersView({ categoryId }: ProjectMembersViewProps) {
           mode="edit"
           formData={categoryFormData}
           errors={categoryFormErrors}
+          submitError={actionError}
           isSaving={isSavingCategory}
           onChange={handleCategoryFormChange}
           onSubmit={() => void handleCategoryFormSubmit()}
@@ -422,51 +409,40 @@ export function ProjectMembersView({ categoryId }: ProjectMembersViewProps) {
       ) : null}
 
       {pendingDeleteMember ? (
-        <div
-          className="overlay-backdrop fixed inset-0 z-50 flex items-end justify-center bg-foreground/40 p-4 sm:items-center"
-          role="presentation"
-          onClick={handleDeleteCancel}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-dialog-title"
-            className="animate-scale-in w-full max-w-md rounded-lg border border-border bg-surface p-5 shadow-none"
-            onClick={(event) => event.stopPropagation()}
+        <Dialog labelledBy="delete-dialog-title" onClose={handleDeleteCancel}>
+          <h2
+            id="delete-dialog-title"
+            className="font-display text-xl text-foreground"
           >
-            <h2
-              id="delete-dialog-title"
-              className="font-display text-xl text-foreground"
+            Delete member
+          </h2>
+          <p className="mt-2 text-sm text-muted">
+            Are you sure you want to delete{" "}
+            <span className="font-medium text-foreground">
+              {pendingDeleteMember.name}
+            </span>
+            ?
+          </p>
+          <DialogError message={actionError} />
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <button
+              type="button"
+              onClick={handleDeleteCancel}
+              disabled={Boolean(deletingMemberId)}
+              className="interactive rounded-md border border-border px-4 py-2 text-sm hover:bg-surface-muted disabled:opacity-50"
             >
-              Delete profile
-            </h2>
-            <p className="mt-2 text-sm text-muted">
-              Are you sure you want to delete{" "}
-              <span className="font-medium text-foreground">
-                {pendingDeleteMember.name}
-              </span>
-              &apos;s profile?
-            </p>
-            <div className="mt-5 flex flex-wrap justify-end gap-2">
-              <button
-                type="button"
-                onClick={handleDeleteCancel}
-                disabled={Boolean(deletingMemberId)}
-                className="interactive rounded-md border border-border px-4 py-2 text-sm hover:bg-surface-muted disabled:opacity-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleDeleteConfirm()}
-                disabled={Boolean(deletingMemberId)}
-                className="interactive inline-flex items-center justify-center gap-2 rounded-md bg-danger px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {deletingMemberId ? "Deleting..." : "Delete profile"}
-              </button>
-            </div>
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleDeleteConfirm()}
+              disabled={Boolean(deletingMemberId)}
+              className="interactive inline-flex items-center justify-center gap-2 rounded-md bg-danger px-4 py-2 text-sm font-medium text-on-solid hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {deletingMemberId ? "Deleting..." : "Delete member"}
+            </button>
           </div>
-        </div>
+        </Dialog>
       ) : null}
     </div>
   );

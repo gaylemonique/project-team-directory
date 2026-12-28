@@ -1,5 +1,6 @@
 "use client";
 
+import { Dialog, DialogError } from "@/components/ui/Dialog";
 import type {
   ProjectCategoryFormData,
   ProjectCategoryFormErrors,
@@ -9,6 +10,7 @@ type CategoryFormDialogProps = {
   mode: "add" | "edit";
   formData: ProjectCategoryFormData;
   errors: ProjectCategoryFormErrors;
+  submitError: string | null;
   isSaving: boolean;
   onChange: (field: keyof ProjectCategoryFormData, value: string) => void;
   onSubmit: () => void;
@@ -37,6 +39,7 @@ export function CategoryFormDialog({
   mode,
   formData,
   errors,
+  submitError,
   isSaving,
   onChange,
   onSubmit,
@@ -45,139 +48,138 @@ export function CategoryFormDialog({
   const title = mode === "add" ? "Add a project" : "Edit project";
   const description =
     mode === "add"
-      ? "Create a new project area for organizing team member profiles."
+      ? "Create a new project area for organizing team members."
       : "Update this project area's details.";
   const submitLabel = mode === "add" ? "Add project" : "Save changes";
   const savingLabel = mode === "add" ? "Adding..." : "Saving...";
 
   return (
-    <div
-      className="overlay-backdrop fixed inset-0 z-50 flex items-end justify-center bg-foreground/40 p-4 sm:items-center"
-      role="presentation"
-      onClick={onCancel}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="project-form-dialog-title"
-        className="animate-scale-in w-full max-w-md rounded-lg border border-border bg-surface p-5 shadow-none"
-        onClick={(event) => event.stopPropagation()}
+    <Dialog labelledBy="category-form-dialog-title" onClose={onCancel}>
+      <h2
+        id="category-form-dialog-title"
+        className="font-display text-xl text-foreground"
       >
-        <h2
-          id="category-form-dialog-title"
-          className="font-display text-xl text-foreground"
-        >
-          {title}
-        </h2>
-        <p className="mt-2 text-sm text-muted">{description}</p>
-        <form
-          className="mt-4 space-y-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            onSubmit();
-          }}
-        >
-          <div>
-            <label htmlFor="category-name" className="mb-1.5 block text-sm font-medium">
-              Project name <span className="text-danger">*</span>
-            </label>
-            <input
-              id="category-name"
-              name="category-name"
-              type="text"
-              value={formData.name}
-              onChange={(event) => onChange("name", event.target.value)}
-              placeholder="e.g. Platform Engineering"
-              className={inputClass(Boolean(errors.name))}
-              aria-invalid={Boolean(errors.name)}
-              autoFocus
-              disabled={isSaving}
-            />
-            <FieldError message={errors.name} />
-          </div>
+        {title}
+      </h2>
+      <p className="mt-2 text-sm text-muted">{description}</p>
+      <form
+        className="mt-4 space-y-4"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSubmit();
+        }}
+      >
+        <div>
+          <label
+            htmlFor="category-name"
+            className="mb-1.5 block text-sm font-medium"
+          >
+            Project name <span className="text-danger">*</span>
+          </label>
+          <input
+            id="category-name"
+            name="category-name"
+            type="text"
+            value={formData.name}
+            onChange={(event) => onChange("name", event.target.value)}
+            placeholder="e.g. Platform Engineering"
+            className={inputClass(Boolean(errors.name))}
+            aria-invalid={Boolean(errors.name)}
+            disabled={isSaving}
+          />
+          <FieldError message={errors.name} />
+        </div>
 
-          <div>
-            <label
-              htmlFor="category-description"
-              className="mb-1.5 block text-sm font-medium"
-            >
-              Description
-            </label>
-            <textarea
-              id="category-description"
-              name="category-description"
-              rows={3}
-              value={formData.description}
-              onChange={(event) => onChange("description", event.target.value)}
-              placeholder="What this project area covers"
-              className={inputClass(false)}
-              disabled={isSaving}
-            />
-          </div>
+        <div>
+          <label
+            htmlFor="category-description"
+            className="mb-1.5 block text-sm font-medium"
+          >
+            Description
+          </label>
+          <textarea
+            id="category-description"
+            name="category-description"
+            rows={3}
+            value={formData.description}
+            onChange={(event) => onChange("description", event.target.value)}
+            placeholder="What this project area covers"
+            className={inputClass(false)}
+            disabled={isSaving}
+          />
+        </div>
 
-          <div>
-            <label htmlFor="category-team-lead" className="mb-1.5 block text-sm font-medium">
-              Team lead
-            </label>
-            <input
-              id="category-team-lead"
-              name="category-team-lead"
-              type="text"
-              value={formData.team_lead}
-              onChange={(event) => onChange("team_lead", event.target.value)}
-              placeholder="Optional"
-              className={inputClass(false)}
-              disabled={isSaving}
-            />
-          </div>
+        <div>
+          <label
+            htmlFor="category-team-lead"
+            className="mb-1.5 block text-sm font-medium"
+          >
+            Team lead
+          </label>
+          <input
+            id="category-team-lead"
+            name="category-team-lead"
+            type="text"
+            value={formData.team_lead}
+            onChange={(event) => onChange("team_lead", event.target.value)}
+            placeholder="Optional"
+            className={inputClass(false)}
+            disabled={isSaving}
+          />
+        </div>
 
-          <div>
-            <label htmlFor="category-website-url" className="mb-1.5 block text-sm font-medium">
-              Website
-            </label>
-            <input
-              id="category-website-url"
-              name="category-website-url"
-              type="url"
-              value={formData.website_url}
-              onChange={(event) => onChange("website_url", event.target.value)}
-              placeholder="https://example.com"
-              className={inputClass(Boolean(errors.website_url))}
-              aria-invalid={Boolean(errors.website_url)}
-              disabled={isSaving}
-            />
-            <FieldError message={errors.website_url} />
-          </div>
+        <div>
+          <label
+            htmlFor="category-website-url"
+            className="mb-1.5 block text-sm font-medium"
+          >
+            Website
+          </label>
+          <input
+            id="category-website-url"
+            name="category-website-url"
+            type="url"
+            value={formData.website_url}
+            onChange={(event) => onChange("website_url", event.target.value)}
+            placeholder="https://example.com"
+            className={inputClass(Boolean(errors.website_url))}
+            aria-invalid={Boolean(errors.website_url)}
+            disabled={isSaving}
+          />
+          <FieldError message={errors.website_url} />
+        </div>
 
-          <div className="flex flex-wrap justify-end gap-2 pt-1">
-            <button
-              type="button"
-              onClick={onCancel}
-              disabled={isSaving}
-              className="interactive rounded-md border border-border px-4 py-2 text-sm hover:bg-surface-muted disabled:opacity-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isSaving}
-              className="interactive inline-flex items-center justify-center gap-2 rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {isSaving ? (
-                <>
-                  <span
-                    aria-hidden="true"
-                    className="inline-block h-4 w-4 animate-spin-slow rounded-full border-2 border-white/30 border-t-white"
-                  />
-                  {savingLabel}
-                </>
-              ) : (
-                submitLabel
-              )}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <DialogError message={submitError} />
+
+        <div className="flex flex-wrap justify-end gap-2 pt-1">
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={isSaving}
+            className="interactive rounded-md border border-border px-4 py-2 text-sm hover:bg-surface-muted disabled:opacity-50"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={isSaving}
+            className="interactive inline-flex items-center justify-center gap-2 rounded-md bg-accent px-4 py-2 text-sm font-medium text-on-solid hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {isSaving ? (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="inline-block h-4 w-4 animate-spin-slow rounded-full border-2 border-current/30 border-t-current"
+                />
+                {savingLabel}
+              </>
+            ) : (
+              submitLabel
+            )}
+          </button>
+        </div>
+      </form>
+    </Dialog>
   );
 }

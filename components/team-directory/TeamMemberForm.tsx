@@ -13,7 +13,6 @@ type TeamMemberFormProps = {
   photoError?: string;
   isSaving: boolean;
   isEditing: boolean;
-  lockCategory?: boolean;
   lockedCategoryName?: string;
   onChange: (field: keyof TeamMemberFormData, value: string) => void;
   onNewCategoryNameChange: (value: string) => void;
@@ -33,14 +32,14 @@ function SavingLabel({
   hasPhotoUpload: boolean;
 }) {
   if (!isSaving) {
-    return isEditing ? "Save changes" : "Create profile";
+    return isEditing ? "Save changes" : "Create member";
   }
 
   if (hasPhotoUpload) {
     return isEditing ? "Uploading and saving..." : "Uploading and creating...";
   }
 
-  return isEditing ? "Saving changes..." : "Creating profile...";
+  return isEditing ? "Saving changes..." : "Creating member...";
 }
 
 function FieldError({ message }: { message?: string }) {
@@ -56,7 +55,7 @@ function Spinner() {
   return (
     <span
       aria-hidden="true"
-      className="inline-block h-4 w-4 animate-spin-slow rounded-full border-2 border-white/30 border-t-white"
+      className="inline-block h-4 w-4 animate-spin-slow rounded-full border-2 border-current/30 border-t-current"
     />
   );
 }
@@ -80,7 +79,6 @@ export function TeamMemberForm({
   photoError,
   isSaving,
   isEditing,
-  lockCategory = false,
   lockedCategoryName,
   onChange,
   onNewCategoryNameChange,
@@ -90,7 +88,6 @@ export function TeamMemberForm({
   onCancel,
 }: TeamMemberFormProps) {
   const hasPhotoUpload = Boolean(photoFileName);
-  const isAddingCategory = formData.project_category_id === ADD_NEW_CATEGORY;
 
   return (
     <section
@@ -104,14 +101,14 @@ export function TeamMemberForm({
         <div>
           {isEditing ? (
             <p className="mb-2 inline-flex rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-accent">
-              Editing profile
+              Editing member
             </p>
           ) : null}
           <h2
             id="member-form-heading"
             className="font-display text-xl text-foreground"
           >
-            {isEditing ? "Edit team member" : "Member profile"}
+            {isEditing ? "Edit team member" : "Team member"}
           </h2>
           <p className="mt-1 text-sm text-muted">
             Required fields are marked with{" "}
@@ -182,7 +179,7 @@ export function TeamMemberForm({
           >
             Project <span className="text-danger">*</span>
           </label>
-          {lockCategory && lockedCategoryName ? (
+          {lockedCategoryName ? (
             <div className="rounded-md border border-border bg-surface-muted px-3 py-2.5 text-sm text-foreground">
               {lockedCategoryName}
             </div>
@@ -207,7 +204,7 @@ export function TeamMemberForm({
             </select>
           )}
           <FieldError message={errors.project_category_id} />
-          {!lockCategory && formData.project_category_id === ADD_NEW_CATEGORY ? (
+          {!lockedCategoryName && formData.project_category_id === ADD_NEW_CATEGORY ? (
             <div className="mt-3 animate-fade-in">
               <label
                 htmlFor="new_category_name"
@@ -231,14 +228,14 @@ export function TeamMemberForm({
         </div>
 
         <div className="sm:col-span-2">
-          <span className="mb-1.5 block text-sm font-medium">Profile photo</span>
+          <span className="mb-1.5 block text-sm font-medium">Member photo</span>
           <div className="rounded-md border border-border bg-surface p-4">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
               {photoPreviewUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={photoPreviewUrl}
-                  alt="Selected profile photo preview"
+                  alt="Selected member photo preview"
                   className="h-20 w-20 shrink-0 rounded-md border border-border object-cover transition-all duration-300"
                 />
               ) : (
@@ -397,7 +394,7 @@ export function TeamMemberForm({
           <button
             type="submit"
             disabled={isSaving}
-            className="interactive inline-flex min-h-10 items-center justify-center gap-2 rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
+            className="interactive inline-flex min-h-10 items-center justify-center gap-2 rounded-md bg-accent px-4 py-2 text-sm font-medium text-on-solid hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isSaving ? <Spinner /> : null}
             <SavingLabel
