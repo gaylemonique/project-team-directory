@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { CategoryFormDialog } from "@/components/landing/CategoryFormDialog";
 import { ProjectCategoryCard } from "@/components/landing/ProjectCategoryCard";
 import { ProjectCategoryDetailModal } from "@/components/landing/ProjectCategoryDetailModal";
+import { Dialog, DialogError } from "@/components/ui/Dialog";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import {
   categoryToFormData,
@@ -53,9 +54,8 @@ export function ProjectsLandingView() {
   const [categoryDialogMode, setCategoryDialogMode] = useState<
     "add" | "edit" | null
   >(null);
-  const [editingCategory, setEditingCategory] = useState<ProjectCategory | null>(
-    null,
-  );
+  const [editingCategory, setEditingCategory] =
+    useState<ProjectCategory | null>(null);
   const [categoryFormData, setCategoryFormData] =
     useState<ProjectCategoryFormData>(EMPTY_CATEGORY_FORM);
   const [categoryFormErrors, setCategoryFormErrors] =
@@ -64,10 +64,10 @@ export function ProjectsLandingView() {
   const [editingCategoryId, setEditingCategoryId] = useState<string | null>(
     null,
   );
-  const [viewingCategory, setViewingCategory] = useState<ProjectCategory | null>(
-    null,
-  );
-  const [sortOrder, setSortOrder] = useState<ProjectCategorySortOrder>("latest");
+  const [viewingCategory, setViewingCategory] =
+    useState<ProjectCategory | null>(null);
+  const [sortOrder, setSortOrder] =
+    useState<ProjectCategorySortOrder>("latest");
 
   useEffect(() => {
     if (!actionSuccess) return;
@@ -96,7 +96,10 @@ export function ProjectsLandingView() {
       try {
         const supabase = getSupabaseClient();
         const [categoriesResult, membersResult] = await Promise.all([
-          supabase.from("project_categories").select("*").order("created_at", { ascending: false }),
+          supabase
+            .from("project_categories")
+            .select("*")
+            .order("created_at", { ascending: false }),
           supabase.from("team_members").select("project_category_id"),
         ]);
 
@@ -120,15 +123,14 @@ export function ProjectsLandingView() {
           );
         }
 
-        const counts = (membersResult.data ?? []).reduce<Record<string, number>>(
-          (accumulator, member) => {
-            if (!member.project_category_id) return accumulator;
-            accumulator[member.project_category_id] =
-              (accumulator[member.project_category_id] ?? 0) + 1;
-            return accumulator;
-          },
-          {},
-        );
+        const counts = (membersResult.data ?? []).reduce<
+          Record<string, number>
+        >((accumulator, member) => {
+          if (!member.project_category_id) return accumulator;
+          accumulator[member.project_category_id] =
+            (accumulator[member.project_category_id] ?? 0) + 1;
+          return accumulator;
+        }, {});
 
         setCategories(categoriesResult.data ?? []);
         setMemberCounts(counts);
@@ -138,9 +140,7 @@ export function ProjectsLandingView() {
         if (cancelled) return;
 
         setLoadError(
-          error instanceof Error
-            ? error.message
-            : "Unable to load projects.",
+          error instanceof Error ? error.message : "Unable to load projects.",
         );
       } finally {
         if (!cancelled) {
@@ -168,7 +168,9 @@ export function ProjectsLandingView() {
   };
 
   const handleDeleteCancel = () => {
+    if (deletingCategoryId) return;
     setPendingDeleteCategory(null);
+    setActionError(null);
   };
 
   const handleAddCategoryOpen = () => {
@@ -191,6 +193,7 @@ export function ProjectsLandingView() {
   const handleCategoryFormCancel = () => {
     if (isSavingCategory) return;
     setCategoryDialogMode(null);
+    setActionError(null);
     setEditingCategory(null);
     setCategoryFormData(EMPTY_CATEGORY_FORM);
     setCategoryFormErrors({});
@@ -315,9 +318,7 @@ export function ProjectsLandingView() {
       setPendingDeleteCategory(null);
     } catch (error) {
       setActionError(
-        error instanceof Error
-          ? error.message
-          : "Unable to delete project.",
+        error instanceof Error ? error.message : "Unable to delete project.",
       );
     } finally {
       setDeletingCategoryId(null);
@@ -389,15 +390,6 @@ export function ProjectsLandingView() {
           </div>
         ) : null}
 
-        {actionError ? (
-          <div
-            role="alert"
-            className="animate-fade-in-up mb-6 rounded-lg border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger"
-          >
-            {actionError}
-          </div>
-        ) : null}
-
         {!loadError && isLoading ? <LandingSkeleton /> : null}
 
         {!loadError && !isLoading && sortedCategories.length === 0 ? (
@@ -406,14 +398,14 @@ export function ProjectsLandingView() {
               No projects yet
             </p>
             <p className="mx-auto mt-2 max-w-md text-sm text-muted">
-              Add a project to organize team profiles, or browse all
-              members across projects.
+              Add a project to organize team profiles, or browse all members
+              across projects.
             </p>
             <div className="mt-5 flex flex-col items-center justify-center gap-3 sm:flex-row">
               <button
                 type="button"
                 onClick={handleAddCategoryOpen}
-                className="interactive inline-flex min-h-10 items-center justify-center rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover"
+                className="interactive inline-flex min-h-10 items-center justify-center rounded-md bg-accent px-4 py-2 text-sm font-medium text-on-solid hover:bg-accent-hover"
               >
                 Add a project
               </button>
@@ -433,7 +425,8 @@ export function ProjectsLandingView() {
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
                 <p className="text-sm text-muted">
                   {sortedCategories.length}{" "}
-                  {sortedCategories.length === 1 ? "project" : "projects"} available
+                  {sortedCategories.length === 1 ? "project" : "projects"}{" "}
+                  available
                 </p>
                 <div className="flex items-center gap-2">
                   <label
@@ -446,7 +439,9 @@ export function ProjectsLandingView() {
                     id="project-sort-order"
                     value={sortOrder}
                     onChange={(event) =>
-                      setSortOrder(event.target.value as ProjectCategorySortOrder)
+                      setSortOrder(
+                        event.target.value as ProjectCategorySortOrder,
+                      )
                     }
                     className="interactive rounded-md border border-border bg-surface px-3 py-1.5 text-sm text-foreground outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
                   >
@@ -459,7 +454,7 @@ export function ProjectsLandingView() {
                 <button
                   type="button"
                   onClick={handleAddCategoryOpen}
-                  className="interactive inline-flex min-h-10 items-center justify-center rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover"
+                  className="interactive inline-flex min-h-10 items-center justify-center rounded-md bg-accent px-4 py-2 text-sm font-medium text-on-solid hover:bg-accent-hover"
                 >
                   Add a project
                 </button>
@@ -509,6 +504,7 @@ export function ProjectsLandingView() {
           mode={categoryDialogMode}
           formData={categoryFormData}
           errors={categoryFormErrors}
+          submitError={actionError}
           isSaving={isSavingCategory}
           onChange={handleCategoryFormChange}
           onSubmit={() => void handleCategoryFormSubmit()}
@@ -517,70 +513,62 @@ export function ProjectsLandingView() {
       ) : null}
 
       {pendingDeleteCategory ? (
-        <div
-          className="overlay-backdrop fixed inset-0 z-50 flex items-end justify-center bg-foreground/40 p-4 sm:items-center"
-          role="presentation"
-          onClick={handleDeleteCancel}
+        <Dialog
+          labelledBy="delete-category-dialog-title"
+          onClose={handleDeleteCancel}
         >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-category-dialog-title"
-            className="animate-scale-in w-full max-w-md rounded-lg border border-border bg-surface p-5 shadow-none"
-            onClick={(event) => event.stopPropagation()}
+          <h2
+            id="delete-category-dialog-title"
+            className="font-display text-xl text-foreground"
           >
-            <h2
-              id="delete-category-dialog-title"
-              className="font-display text-xl text-foreground"
+            Delete project
+          </h2>
+          <p className="mt-2 text-sm text-muted">
+            Are you sure you want to delete{" "}
+            <span className="font-medium text-foreground">
+              {pendingDeleteCategory.name}
+            </span>
+            ?
+            {(memberCounts[pendingDeleteCategory.id] ?? 0) > 0 ? (
+              <>
+                {" "}
+                {(memberCounts[pendingDeleteCategory.id] ?? 0) === 1
+                  ? "1 profile"
+                  : `${memberCounts[pendingDeleteCategory.id]} profiles`}{" "}
+                in this project will become unassigned.
+              </>
+            ) : null}
+          </p>
+          <DialogError message={actionError} />
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <button
+              type="button"
+              onClick={handleDeleteCancel}
+              disabled={Boolean(deletingCategoryId)}
+              className="interactive rounded-md border border-border px-4 py-2 text-sm hover:bg-surface-muted disabled:opacity-50"
             >
-              Delete project
-            </h2>
-            <p className="mt-2 text-sm text-muted">
-              Are you sure you want to delete{" "}
-              <span className="font-medium text-foreground">
-                {pendingDeleteCategory.name}
-              </span>
-              ?
-              {(memberCounts[pendingDeleteCategory.id] ?? 0) > 0 ? (
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleDeleteConfirm()}
+              disabled={Boolean(deletingCategoryId)}
+              className="interactive inline-flex items-center justify-center gap-2 rounded-md bg-danger px-4 py-2 text-sm font-medium text-on-solid hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {deletingCategoryId ? (
                 <>
-                  {" "}
-                  {(memberCounts[pendingDeleteCategory.id] ?? 0) === 1
-                    ? "1 profile"
-                    : `${memberCounts[pendingDeleteCategory.id]} profiles`}{" "}
-                  in this project will become unassigned.
+                  <span
+                    aria-hidden="true"
+                    className="inline-block h-4 w-4 animate-spin-slow rounded-full border-2 border-current/30 border-t-current"
+                  />
+                  Deleting...
                 </>
-              ) : null}
-            </p>
-            <div className="mt-5 flex flex-wrap justify-end gap-2">
-              <button
-                type="button"
-                onClick={handleDeleteCancel}
-                disabled={Boolean(deletingCategoryId)}
-                className="interactive rounded-md border border-border px-4 py-2 text-sm hover:bg-surface-muted disabled:opacity-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleDeleteConfirm()}
-                disabled={Boolean(deletingCategoryId)}
-                className="interactive inline-flex items-center justify-center gap-2 rounded-md bg-danger px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {deletingCategoryId ? (
-                  <>
-                    <span
-                      aria-hidden="true"
-                      className="inline-block h-4 w-4 animate-spin-slow rounded-full border-2 border-white/30 border-t-white"
-                    />
-                    Deleting...
-                  </>
-                ) : (
-                  "Delete project"
-                )}
-              </button>
-            </div>
+              ) : (
+                "Delete project"
+              )}
+            </button>
           </div>
-        </div>
+        </Dialog>
       ) : null}
     </div>
   );

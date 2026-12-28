@@ -13,7 +13,6 @@ type TeamMemberFormProps = {
   photoError?: string;
   isSaving: boolean;
   isEditing: boolean;
-  lockCategory?: boolean;
   lockedCategoryName?: string;
   onChange: (field: keyof TeamMemberFormData, value: string) => void;
   onNewCategoryNameChange: (value: string) => void;
@@ -56,7 +55,7 @@ function Spinner() {
   return (
     <span
       aria-hidden="true"
-      className="inline-block h-4 w-4 animate-spin-slow rounded-full border-2 border-white/30 border-t-white"
+      className="inline-block h-4 w-4 animate-spin-slow rounded-full border-2 border-current/30 border-t-current"
     />
   );
 }
@@ -80,7 +79,6 @@ export function TeamMemberForm({
   photoError,
   isSaving,
   isEditing,
-  lockCategory = false,
   lockedCategoryName,
   onChange,
   onNewCategoryNameChange,
@@ -90,7 +88,6 @@ export function TeamMemberForm({
   onCancel,
 }: TeamMemberFormProps) {
   const hasPhotoUpload = Boolean(photoFileName);
-  const isAddingCategory = formData.project_category_id === ADD_NEW_CATEGORY;
 
   return (
     <section
@@ -182,7 +179,7 @@ export function TeamMemberForm({
           >
             Project <span className="text-danger">*</span>
           </label>
-          {lockCategory && lockedCategoryName ? (
+          {lockedCategoryName ? (
             <div className="rounded-md border border-border bg-surface-muted px-3 py-2.5 text-sm text-foreground">
               {lockedCategoryName}
             </div>
@@ -207,7 +204,7 @@ export function TeamMemberForm({
             </select>
           )}
           <FieldError message={errors.project_category_id} />
-          {!lockCategory && formData.project_category_id === ADD_NEW_CATEGORY ? (
+          {!lockedCategoryName && formData.project_category_id === ADD_NEW_CATEGORY ? (
             <div className="mt-3 animate-fade-in">
               <label
                 htmlFor="new_category_name"
@@ -397,7 +394,7 @@ export function TeamMemberForm({
           <button
             type="submit"
             disabled={isSaving}
-            className="interactive inline-flex min-h-10 items-center justify-center gap-2 rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
+            className="interactive inline-flex min-h-10 items-center justify-center gap-2 rounded-md bg-accent px-4 py-2 text-sm font-medium text-on-solid hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isSaving ? <Spinner /> : null}
             <SavingLabel

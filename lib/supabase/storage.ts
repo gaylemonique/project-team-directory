@@ -87,11 +87,6 @@ export function getStoragePathFromPhotoUrl(photoUrl: string): string | null {
   return decodeURIComponent(photoUrl.slice(index + marker.length));
 }
 
-export function isManagedTeamMemberPhoto(photoUrl: string | null): boolean {
-  if (!photoUrl) return false;
-  return getStoragePathFromPhotoUrl(photoUrl) !== null;
-}
-
 export async function uploadTeamMemberPhoto(
   file: File,
   memberId?: string,
@@ -130,7 +125,7 @@ export async function uploadTeamMemberPhoto(
   return data.publicUrl;
 }
 
-export async function deleteTeamMemberPhoto(photoUrl: string): Promise<void> {
+async function deleteTeamMemberPhoto(photoUrl: string): Promise<void> {
   const path = getStoragePathFromPhotoUrl(photoUrl);
   if (!path) return;
 
@@ -141,5 +136,21 @@ export async function deleteTeamMemberPhoto(photoUrl: string): Promise<void> {
 
   if (error) {
     throw new Error(error.message);
+  }
+}
+
+/**
+ * Removes a photo once nothing references it. A failure only leaves an unused
+ * file behind, so it must not make an already saved change look failed.
+ */
+export async function deleteTeamMemberPhotoQuietly(
+  photoUrl: string | null,
+): Promise<void> {
+  if (!photoUrl) return;
+
+  try {
+    await deleteTeamMemberPhoto(photoUrl);
+  } catch (error) {
+    console.warn("Unable to remove unused profile photo.", error);
   }
 }

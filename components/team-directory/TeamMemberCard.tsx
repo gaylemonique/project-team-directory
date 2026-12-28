@@ -75,7 +75,7 @@ export function TeamMemberCard({
         className="interactive flex flex-1 flex-col p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/30"
       >
         <div className="flex gap-3">
-          <MemberAvatar member={member} />
+          <MemberAvatar key={member.photo_url} member={member} />
           <div className="min-w-0 flex-1">
             <h3 className="truncate font-display text-lg leading-tight text-foreground group-hover:text-accent">
               {member.name}

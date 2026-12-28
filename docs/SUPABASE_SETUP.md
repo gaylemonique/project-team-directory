@@ -4,14 +4,11 @@ This app uses a **Supabase sandbox project** with the public anon key only. Do n
 
 ## 1. Create tables, storage bucket, and seed data
 
-Apply both migrations in order:
-
-1. `supabase/migrations/20260629000000_init_team_directory.sql`
-2. `supabase/migrations/20260629100000_team_member_photos_storage.sql` — **required for profile photo uploads**
+Apply **every** file in `supabase/migrations/`, in filename order. Later migrations add the photo storage bucket and the policies for creating, editing, and deleting projects, so skipping them breaks those features.
 
 Using one of:
 
-- **Supabase Dashboard:** SQL Editor → paste and run each migration file.
+- **Supabase Dashboard:** SQL Editor → paste and run each migration file in order.
 - **Supabase CLI:** `supabase link` then `supabase db push`.
 
 Verify storage is configured:
@@ -61,6 +58,7 @@ Open [http://localhost:3000](http://localhost:3000).
 | name | text | Unique category name |
 | description | text | Optional |
 | team_lead | text | Optional |
+| website_url | text | Optional project website |
 | created_at | timestamptz | Default now |
 
 ### `team_members`
